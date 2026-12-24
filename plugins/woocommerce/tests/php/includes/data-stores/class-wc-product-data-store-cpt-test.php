@@ -494,6 +494,26 @@ class WC_Product_Data_Store_CPT_Test extends WC_Unit_Test_Case {
 	}
 
 	/**
+	 * @testdox Saving a product repairs a lookup table stock status that no longer matches the _stock_status meta.
+	 */
+	public function test_save_repairs_stale_lookup_stock_status(): void {
+		global $wpdb;
+
+		$product_id              = WC_Helper_Product::create_simple_product()->get_id();
+		$get_lookup_stock_status = fn() => $wpdb->get_var(
+			$wpdb->prepare( "SELECT stock_status FROM {$wpdb->wc_product_meta_lookup} WHERE product_id = %d", $product_id )
+		);
+
+		// An import or other direct meta write can change `_stock_status` without updating the lookup table.
+		update_post_meta( $product_id, '_stock_status', ProductStockStatus::OUT_OF_STOCK );
+		$this->assertSame( ProductStockStatus::IN_STOCK, $get_lookup_stock_status(), 'The lookup table should start out of sync.' );
+
+		wc_get_product( $product_id )->save();
+
+		$this->assertSame( ProductStockStatus::OUT_OF_STOCK, $get_lookup_stock_status(), 'Saving the product should repair the lookup table.' );
+	}
+
+	/**
 	 * Test that only one product is created with a unique SKU
 	 * during concurrent requests and when request is initiated via REST API.
 	 *
