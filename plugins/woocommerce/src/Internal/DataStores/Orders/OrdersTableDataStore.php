@@ -2482,7 +2482,7 @@ FROM $order_meta_table
 		$data = array(
 			'post_type'     => $data_sync->data_sync_is_enabled() ? $order->get_type() : $data_sync::PLACEHOLDER_ORDER_POST_TYPE,
 			'post_status'   => 'draft',
-			'post_parent'   => $order->get_changes()['parent_id'] ?? $order->get_data()['parent_id'] ?? 0,
+			'post_parent'   => $order->get_parent_id( 'edit' ),
 			'post_date'     => gmdate( 'Y-m-d H:i:s', $order->get_date_created( 'edit' )->getOffsetTimestamp() ),
 			'post_date_gmt' => gmdate( 'Y-m-d H:i:s', $order->get_date_created( 'edit' )->getTimestamp() ),
 		);
@@ -2733,7 +2733,9 @@ FROM $order_meta_table
 	 * @since 6.8.0
 	 */
 	protected function get_db_row_from_order( $order, $column_mapping, $only_changes = false ) {
-		$changes = $only_changes ? $order->get_changes() : array_merge( $order->get_data(), $order->get_changes() );
+		// get_base_data() rather than get_data(): the columns hold order props only, and get_data() would load
+		// every order item, leaving a stale copy that hides items added from 'woocommerce_new_order' callbacks.
+		$changes = $only_changes ? $order->get_changes() : array_merge( $order->get_base_data(), $order->get_changes() );
 
 		// Make sure 'status' is correctly prefixed.
 		if ( array_key_exists( 'status', $column_mapping ) && array_key_exists( 'status', $changes ) ) {
