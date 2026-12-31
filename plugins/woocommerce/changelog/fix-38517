@@ -1,0 +1,4 @@
+Significance: patch
+Type: fix
+
+Include fees and other items added by extensions when a new order is created with HPOS, so the order total is correct.
