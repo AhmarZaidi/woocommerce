@@ -12,6 +12,13 @@ table.wc-block-cart-items td {
 table.wc-block-cart-items {
 	width: 100%;
 
+	// Removing an item moves focus to the next row (or the table) to keep a screen reader's place.
+	// Only show the focus ring when the user is navigating with the keyboard.
+	&:focus:not(:focus-visible),
+	.wc-block-cart-items__row:focus:not(:focus-visible) {
+		outline: none;
+	}
+
 	.wc-block-cart-items__header {
 		@include font-small-locked;
 		text-transform: uppercase;
