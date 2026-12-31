@@ -5046,4 +5046,66 @@ class OrdersTableDataStoreTests extends \HposTestCase {
 
 		$this->assertTrue( $marker_kept, 'The marker set before the call should still be there.' );
 	}
+
+	/**
+	 * @testdox Items added from a 'woocommerce_new_order' callback are included when the order that was saved recalculates its totals.
+	 *
+	 * @testWith [false]
+	 *           [true]
+	 *
+	 * @param bool $sync_enabled Whether the posts table sync is enabled.
+	 */
+	public function test_items_added_in_new_order_hook_are_included_in_totals( bool $sync_enabled ): void {
+		$this->toggle_cot_feature_and_usage( true );
+		$sync_enabled ? $this->enable_cot_sync() : $this->disable_cot_sync();
+
+		$product = WC_Helper_Product::create_simple_product();
+		$add_fee = function ( $order_id ) {
+			$order = wc_get_order( $order_id );
+			$fee   = new \WC_Order_Item_Fee();
+			$fee->set_name( 'Test fee' );
+			$fee->set_total( 7 );
+			$order->add_item( $fee );
+			$order->save();
+		};
+		add_action( 'woocommerce_new_order', $add_fee );
+
+		$order = new WC_Order();
+		$item  = new WC_Order_Item_Product();
+		$item->set_props(
+			array(
+				'product'  => $product,
+				'quantity' => 2,
+				'subtotal' => 20,
+				'total'    => 20,
+			)
+		);
+		$order->add_item( $item );
+		$order->save();
+		remove_action( 'woocommerce_new_order', $add_fee );
+
+		$order->calculate_totals( false );
+
+		$this->assertCount( 1, $order->get_fees(), 'The fee added by the callback should be seen by the saved order.' );
+		$this->assertEquals( 27, (float) $order->get_total(), 'The total should include the fee added by the callback.' );
+		$this->assertEquals( 27, (float) wc_get_order( $order->get_id() )->get_total(), 'The stored total should include the fee.' );
+	}
+
+	/**
+	 * @testdox The placeholder post created for a new order keeps the order's parent.
+	 */
+	public function test_placeholder_post_keeps_order_parent(): void {
+		$this->toggle_cot_feature_and_usage( true );
+		$this->disable_cot_sync();
+
+		$parent = new WC_Order();
+		$parent->save();
+
+		$order = new WC_Order();
+		$order->set_parent_id( $parent->get_id() );
+		$order->save();
+
+		$this->assertSame( DataSynchronizer::PLACEHOLDER_ORDER_POST_TYPE, get_post_type( $order->get_id() ) );
+		$this->assertSame( $parent->get_id(), wp_get_post_parent_id( $order->get_id() ) );
+	}
 }
