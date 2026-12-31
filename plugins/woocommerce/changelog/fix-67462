@@ -1,0 +1,4 @@
+Significance: patch
+Type: fix
+
+Stop outlining the next cart item after an item is removed by tap or click, while keyboard users still see focus.
