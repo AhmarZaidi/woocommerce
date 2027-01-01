@@ -299,4 +299,56 @@ class LegacyDataHandlerTests extends \WC_Unit_Test_Case {
 
 		$this->disable_cot_sync();
 	}
+
+	/**
+	 * Creates a synced order with billing and shipping addresses, so both datastores store the address indexes.
+	 *
+	 * @return \WC_Order
+	 */
+	private function create_synced_order_with_addresses(): \WC_Order {
+		$this->enable_cot_sync();
+		$order = new \WC_Order();
+		$order->set_billing_first_name( 'Jane' );
+		$order->set_billing_address_1( '1 Billing Street' );
+		$order->set_shipping_first_name( 'Jane' );
+		$order->set_shipping_address_1( '2 Shipping Street' );
+		$order->save();
+		$this->disable_cot_sync();
+
+		return $order;
+	}
+
+	/**
+	 * @testdox `get_diff_for_order()` reports no difference for an order whose address indexes match in both datastores.
+	 */
+	public function test_get_diff_for_order_ignores_matching_address_indexes() {
+		$order = $this->create_synced_order_with_addresses();
+
+		$this->assertNotEmpty( get_post_meta( $order->get_id(), '_billing_address_index', true ) );
+		$this->assertNotEmpty( get_post_meta( $order->get_id(), '_shipping_address_index', true ) );
+
+		$diff = $this->sut->get_diff_for_order( $order->get_id() );
+
+		$this->assertArrayNotHasKey( '_billing_address_index', $diff );
+		$this->assertArrayNotHasKey( '_shipping_address_index', $diff );
+	}
+
+	/**
+	 * @testdox `get_diff_for_order()` reports an address index that is stale or missing in the posts table.
+	 */
+	public function test_get_diff_for_order_reports_stale_address_indexes() {
+		$order      = $this->create_synced_order_with_addresses();
+		$order_hpos = $this->sut->get_order_from_datastore( $order->get_id(), 'hpos' );
+
+		update_post_meta( $order->get_id(), '_billing_address_index', 'stale' );
+		delete_post_meta( $order->get_id(), '_shipping_address_index' );
+
+		$diff = $this->sut->get_diff_for_order( $order->get_id() );
+
+		$this->assertArrayHasKey( '_billing_address_index', $diff );
+		$this->assertArrayHasKey( '_shipping_address_index', $diff );
+		$this->assertSame( array( $order_hpos->get_meta( '_billing_address_index' ), 'stale' ), $diff['_billing_address_index'] );
+		$this->assertSame( $order_hpos->get_meta( '_shipping_address_index' ), $diff['_shipping_address_index'][0] );
+		$this->assertEmpty( $diff['_shipping_address_index'][1] );
+	}
 }
