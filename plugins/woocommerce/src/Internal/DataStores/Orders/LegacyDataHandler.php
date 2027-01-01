@@ -245,6 +245,12 @@ class LegacyDataHandler {
 		$hpos_meta = $this->order_meta_to_array( $hpos_order );
 		$cpt_meta  = $this->order_meta_to_array( $cpt_order );
 
+		// The HPOS datastore loads some keys (such as the address indexes) as regular meta that the CPT datastore keeps as internal meta, so read those from the post.
+		$cpt_internal_meta_keys = $this->data_store->get_cpt_data_store_instance()->get_internal_meta_keys();
+		foreach ( array_intersect( array_keys( $hpos_meta ), $cpt_internal_meta_keys ) as $key ) {
+			$cpt_meta[ $key ] = get_post_meta( $order_id, $key, true );
+		}
+
 		// Consider only keys for which we actually have a corresponding HPOS column or are meta.
 		$all_keys = array_unique(
 			array_diff(
@@ -260,11 +266,6 @@ class LegacyDataHandler {
 		foreach ( $all_keys as $key ) {
 			$val1 = in_array( $key, $this->get_order_base_props(), true ) ? $hpos_order->{"get_$key"}() : ( $hpos_meta[ $key ] ?? null );
 			$val2 = in_array( $key, $this->get_order_base_props(), true ) ? $cpt_order->{"get_$key"}() : ( $cpt_meta[ $key ] ?? null );
-
-			// Workaround for https://github.com/woocommerce/woocommerce/issues/43126.
-			if ( ! $val2 && in_array( $key, array( '_billing_address_index', '_shipping_address_index' ), true ) ) {
-				$val2 = get_post_meta( $order_id, $key, true );
-			}
 
 			if ( $val1 != $val2 ) { // phpcs:ignore WordPress.PHP.StrictComparisons.LooseComparison,Universal.Operators.StrictComparisons.LooseNotEqual
 				$diff[ $key ] = array( $val1, $val2 );
